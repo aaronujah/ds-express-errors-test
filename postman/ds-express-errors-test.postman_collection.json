@@ -1,0 +1,674 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "ds-express-errors Test API",
+    "description": "Manual test collection for the task API used to evaluate `ds-express-errors`.\n\n## How to use\n1. Start the app: `npm run dev` (MongoDB required for live runs).\n2. Import this collection into Postman.\n3. Set collection variable `baseUrl` if needed (default `http://127.0.0.1:3000`).\n4. Run **Auth → Register — success** or **Login — success** first; scripts save `accessToken` and `userId`.\n5. Run task requests next; they use `{{accessToken}}`.\n\n## What to look for\nError responses from `ds-express-errors` typically look like:\n```json\n{\n  \"status\": \"fail\" | \"error\",\n  \"message\": \"...\",\n  \"method\": \"GET\",\n  \"url\": \"/path\",\n  \"stack\": \"...\"\n}\n```\n`method` / `url` / `stack` appear in development (`NODE_ENV=development`). Production usually returns only `status` + `message`.\n\nFolders contain **success** and **failure** requests so you can compare how the library maps Zod, Mongoose, JWT, presets, and unknown errors.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:3000" },
+    { "key": "accessToken", "value": "" },
+    { "key": "userId", "value": "" },
+    { "key": "taskId", "value": "" },
+    { "key": "registerEmail", "value": "tester@example.com" },
+    { "key": "registerPassword", "value": "password123" },
+    { "key": "registerName", "value": "Tester" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /health — success",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health",
+            "description": "Liveness check. Does not use the error library."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/health"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"ok\": true\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "POST /auth/register — success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.token) pm.collectionVariables.set('accessToken', body.token);",
+                  "  if (body.user && body.user.id) pm.collectionVariables.set('userId', body.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registerEmail}}\",\n  \"password\": \"{{registerPassword}}\",\n  \"name\": \"{{registerName}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Happy path. Saves `accessToken` and `userId` collection variables on 201.\n\nIf you already registered this email, use **Login — success** or change `registerEmail`."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"tester@example.com\",\n  \"password\": \"password123\",\n  \"name\": \"Tester\"\n}"
+                },
+                "url": "{{baseUrl}}/auth/register"
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"user\": {\n    \"id\": \"64f0c2a1b2c3d4e5f6071829\",\n    \"email\": \"tester@example.com\",\n    \"name\": \"Tester\"\n  },\n  \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/register — Zod validation failure",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"short\",\n  \"name\": \"A\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Exercises the **Zod mapper**.\n\nRules: email must be valid, password ≥ 8 chars, name ≥ 2 chars.\n\nExpect **400** with a `Validation error: ...` message when `NODE_ENV=development`."
+          },
+          "response": [
+            {
+              "name": "400 Zod mapped (development)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"short\",\n  \"name\": \"A\"\n}"
+                },
+                "url": "{{baseUrl}}/auth/register"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Validation error: email: Invalid email address; password: Too small: expected string to have >=8 characters; name: Too small: expected string to have >=2 characters\",\n  \"method\": \"POST\",\n  \"url\": \"/auth/register\",\n  \"stack\": \"Error: Validation error: ...\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/register — duplicate email (409)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registerEmail}}\",\n  \"password\": \"{{registerPassword}}\",\n  \"name\": \"{{registerName}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Run **Register — success** first, then this request with the same email.\n\nExercises the **Mongoose duplicate-key mapper** (Mongo `11000` → **409 Conflict**)."
+          },
+          "response": [
+            {
+              "name": "409 Conflict (duplicate email)",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"tester@example.com\",\n  \"password\": \"password123\",\n  \"name\": \"Tester\"\n}"
+                },
+                "url": "{{baseUrl}}/auth/register"
+              },
+              "status": "Conflict",
+              "code": 409,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Duplicate field value entered: {email:tester@example.com}\",\n  \"method\": \"POST\",\n  \"url\": \"/auth/register\",\n  \"stack\": \"Error: Duplicate field value entered: ...\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login — success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.token) pm.collectionVariables.set('accessToken', body.token);",
+                  "  if (body.user && body.user.id) pm.collectionVariables.set('userId', body.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registerEmail}}\",\n  \"password\": \"{{registerPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Happy path after register. Saves `accessToken` / `userId`."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"tester@example.com\",\n  \"password\": \"password123\"\n}"
+                },
+                "url": "{{baseUrl}}/auth/login"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"user\": {\n    \"id\": \"64f0c2a1b2c3d4e5f6071829\",\n    \"email\": \"tester@example.com\",\n    \"name\": \"Tester\"\n  },\n  \"token\": \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login — wrong password (401 preset)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{registerEmail}}\",\n  \"password\": \"wrong-password\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Exercises **`Errors.Unauthorized`** preset → **401**.\n\nRegister the user first so the email exists."
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"tester@example.com\",\n  \"password\": \"wrong-password\"\n}"
+                },
+                "url": "{{baseUrl}}/auth/login"
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Invalid email or password\",\n  \"method\": \"POST\",\n  \"url\": \"/auth/login\",\n  \"stack\": \"Error: Invalid email or password\\n    at Unauthorized (...)\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /auth/login — Zod validation failure",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"bad\",\n  \"password\": \"\"\n}"
+            },
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Invalid login body → Zod mapper → **400**."
+          },
+          "response": [
+            {
+              "name": "400 Zod mapped",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"bad\",\n  \"password\": \"\"\n}"
+                },
+                "url": "{{baseUrl}}/auth/login"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Validation error: email: Invalid email address; password: Too small: expected string to have >=1 characters\",\n  \"method\": \"POST\",\n  \"url\": \"/auth/login\",\n  \"stack\": \"Error: Validation error: ...\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tasks",
+      "item": [
+        {
+          "name": "POST /tasks — success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.task && body.task.id) pm.collectionVariables.set('taskId', body.task.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Write library review\",\n  \"description\": \"Honest feedback for ds-express-errors\",\n  \"completed\": false\n}"
+            },
+            "url": "{{baseUrl}}/tasks",
+            "description": "Requires Bearer token from register/login. Saves `taskId` on 201."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Write library review\",\n  \"description\": \"Honest feedback for ds-express-errors\",\n  \"completed\": false\n}"
+                },
+                "url": "{{baseUrl}}/tasks"
+              },
+              "status": "Created",
+              "code": 201,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"task\": {\n    \"id\": \"64f0c2a1b2c3d4e5f6071830\",\n    \"title\": \"Write library review\",\n    \"description\": \"Honest feedback for ds-express-errors\",\n    \"completed\": false,\n    \"owner\": \"64f0c2a1b2c3d4e5f6071829\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /tasks — Zod validation failure",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+            },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"description\": \"x\"\n}"
+            },
+            "url": "{{baseUrl}}/tasks",
+            "description": "Empty `title` fails Zod (`min(1)`) → **400**."
+          },
+          "response": [
+            {
+              "name": "400 Zod mapped",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"\",\n  \"description\": \"x\"\n}"
+                },
+                "url": "{{baseUrl}}/tasks"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Validation error: title: Too small: expected string to have >=1 characters\",\n  \"method\": \"POST\",\n  \"url\": \"/tasks\",\n  \"stack\": \"Error: Validation error: ...\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "POST /tasks — missing Authorization (401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Should fail without token\"\n}"
+            },
+            "url": "{{baseUrl}}/tasks",
+            "description": "No Bearer header → **`Errors.Unauthorized`** → **401**."
+          },
+          "response": [
+            {
+              "name": "401 Unauthorized",
+              "originalRequest": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"title\": \"Should fail without token\"\n}"
+                },
+                "url": "{{baseUrl}}/tasks"
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Missing or invalid Authorization header\",\n  \"method\": \"POST\",\n  \"url\": \"/tasks\",\n  \"stack\": \"Error: Missing or invalid Authorization header\\n    at Unauthorized (...)\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /tasks — success (list)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tasks",
+            "description": "Lists tasks for the authenticated user."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+                "url": "{{baseUrl}}/tasks"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"tasks\": [\n    {\n      \"id\": \"64f0c2a1b2c3d4e5f6071830\",\n      \"title\": \"Write library review\",\n      \"description\": \"Honest feedback for ds-express-errors\",\n      \"completed\": false,\n      \"owner\": \"64f0c2a1b2c3d4e5f6071829\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /tasks — invalid JWT (401 mapper)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "not-a-jwt", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tasks",
+            "description": "Malformed token → `jsonwebtoken` throws `JsonWebTokenError` → library JWT mapper → **401**."
+          },
+          "response": [
+            {
+              "name": "401 JWT malformed",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer not-a-jwt" }],
+                "url": "{{baseUrl}}/tasks"
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"JsonWebTokenError: jwt malformed\",\n  \"method\": \"GET\",\n  \"url\": \"/tasks\",\n  \"stack\": \"Error: JsonWebTokenError: jwt malformed\\n    at Unauthorized (...)\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /tasks — expired JWT (401 mapper)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDEiLCJlbWFpbCI6InRlc3RlckBleGFtcGxlLmNvbSIsImlhdCI6MTYwMDAwMDAwMCwiZXhwIjoxNjAwMDAwMDAwfQ.invalid",
+                  "type": "string"
+                }
+              ]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tasks",
+            "description": "Uses a deliberately invalid/expired-looking JWT.\n\nFor a guaranteed `TokenExpiredError`, generate a real expired token with your app's `JWT_SECRET` (see `postman/POSTMAN.md`) and paste it into the Authorization bearer field.\n\nEither way you should get **401** from the JWT mapper (or signature failure)."
+          },
+          "response": [
+            {
+              "name": "401 Token expired / invalid",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer <expired-token>" }],
+                "url": "{{baseUrl}}/tasks"
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"TokenExpiredError: jwt expired\",\n  \"method\": \"GET\",\n  \"url\": \"/tasks\",\n  \"stack\": \"Error: TokenExpiredError: jwt expired\\n    at Unauthorized (...)\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /tasks/:id — success",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tasks/{{taskId}}",
+            "description": "Fetch one task. Run **POST /tasks — success** first so `taskId` is set."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+                "url": "{{baseUrl}}/tasks/{{taskId}}"
+              },
+              "status": "OK",
+              "code": 200,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"task\": {\n    \"id\": \"64f0c2a1b2c3d4e5f6071830\",\n    \"title\": \"Write library review\",\n    \"description\": \"Honest feedback for ds-express-errors\",\n    \"completed\": false,\n    \"owner\": \"64f0c2a1b2c3d4e5f6071829\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /tasks/:id — bad ObjectId (CastError → 400)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tasks/not-an-object-id",
+            "description": "Malformed Mongo ObjectId → Mongoose `CastError` → library mapper → client error (**400**)."
+          },
+          "response": [
+            {
+              "name": "400 CastError mapped",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+                "url": "{{baseUrl}}/tasks/not-an-object-id"
+              },
+              "status": "Bad Request",
+              "code": 400,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Cast to ObjectId failed for value \\\"not-an-object-id\\\" (type string) at path \\\"_id\\\" for model \\\"Task\\\"\",\n  \"method\": \"GET\",\n  \"url\": \"/tasks/not-an-object-id\",\n  \"stack\": \"Error: Cast to ObjectId failed ...\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /tasks/:id — missing task (404 preset)",
+          "request": {
+            "auth": {
+              "type": "bearer",
+              "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+            },
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/tasks/000000000000000000000099",
+            "description": "Valid ObjectId that does not exist (or is not owned) → **`Errors.NotFound`** → **404**."
+          },
+          "response": [
+            {
+              "name": "404 Not Found",
+              "originalRequest": {
+                "method": "GET",
+                "header": [{ "key": "Authorization", "value": "Bearer {{accessToken}}" }],
+                "url": "{{baseUrl}}/tasks/000000000000000000000099"
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Task not found\",\n  \"method\": \"GET\",\n  \"url\": \"/tasks/000000000000000000000099\",\n  \"stack\": \"Error: Task not found\\n    at NotFound (...)\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Debug (library edge cases)",
+      "item": [
+        {
+          "name": "GET /__debug/boom — unexpected async Error (500)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/__debug/boom",
+            "description": "Throws a plain `Error` inside `asyncHandler`.\n\nExpect **500**, `status: \"error\"` (non-operational). Then hit **/health** to confirm the process still serves requests."
+          },
+          "response": [
+            {
+              "name": "500 Internal Server Error",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/__debug/boom"
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Intentional unexpected failure for library testing\",\n  \"method\": \"GET\",\n  \"url\": \"/__debug/boom\",\n  \"stack\": \"Error: Intentional unexpected failure for library testing\\n    at InternalServerError (...)\"\n}"
+            }
+          ]
+        },
+        {
+          "name": "GET /__debug/sync-boom — sync TypeError (500)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/__debug/sync-boom",
+            "description": "Synchronous `TypeError` (not wrapped in try/catch). Express 5 / the error middleware should still return **500**."
+          },
+          "response": [
+            {
+              "name": "500 TypeError mapped",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/__debug/sync-boom"
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"error\",\n  \"message\": \"Intentional sync TypeError for library testing\",\n  \"method\": \"GET\",\n  \"url\": \"/__debug/sync-boom\",\n  \"stack\": \"Error: Intentional sync TypeError for library testing\\n    at ...\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Catch-all 404",
+      "item": [
+        {
+          "name": "GET /no-such-route — NotFound preset (404)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/no-such-route",
+            "description": "Unknown path → catch-all calls `Errors.NotFound` → **404**.\n\nCompare body with `NODE_ENV=development` vs `production` (stack/method/url stripped in production)."
+          },
+          "response": [
+            {
+              "name": "404 development",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/no-such-route"
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Cannot GET /no-such-route\",\n  \"method\": \"GET\",\n  \"url\": \"/no-such-route\",\n  \"stack\": \"Error: Cannot GET /no-such-route\\n    at NotFound (...)\"\n}"
+            },
+            {
+              "name": "404 production (minimal)",
+              "originalRequest": {
+                "method": "GET",
+                "header": [],
+                "url": "{{baseUrl}}/no-such-route"
+              },
+              "status": "Not Found",
+              "code": 404,
+              "_postman_previewlanguage": "json",
+              "header": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }],
+              "body": "{\n  \"status\": \"fail\",\n  \"message\": \"Cannot GET /no-such-route\"\n}"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
